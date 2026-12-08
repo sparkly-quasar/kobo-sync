@@ -15,8 +15,9 @@ import os
 import re
 import secrets
 import time
+import unicodedata
 import uuid as uuidlib
-from urllib.parse import quote
+from urllib.parse import quote, urlencode
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response
@@ -452,25 +453,160 @@ def _esc(s):
             .replace(">", "&gt;").replace('"', "&quot;"))
 
 
-@app.get("/books/{token}", response_class=HTMLResponse)
-def browser_page(token: str):
-    """A plain page for the Kobo's browser (Settings > Beta features), for
-    getting a book without the sync: tap a title to download it."""
-    cfg = authed(token)
-    with library.opened(cfg) as con:
-        rows = con.execute("SELECT * FROM books WHERE path IS NOT NULL AND error IS NULL "
-                           "ORDER BY lower(title)").fetchall()
-    items = []
+BROWSER_PAGE_SIZE = 25
+BROWSER_SORTS = {"title": "Title", "author": "Author", "newest": "Newest"}
+BROWSER_FORMATS = {"all": "All", "epub": "EPUB", "pdf": "PDF"}
+BROWSER_CSS = (
+    "body{font:20px/1.35 serif;margin:12px 16px;color:#000;background:#fff}"
+    "h1{font-size:26px;margin:0 0 10px}"
+    "form{margin:0 0 10px}"
+    "input[type=text]{font:inherit;width:62%;padding:8px;border:2px solid #000}"
+    "button{font:inherit;padding:8px 14px;border:2px solid #000;background:#fff}"
+    ".bar{margin:0 0 8px}.bar a,.bar b{display:inline-block;padding:8px 10px;margin:0 2px 4px 0}"
+    ".bar b{border:2px solid #000}.bar a{border:2px solid #fff;color:#000}"
+    "ol{padding:0;margin:0;list-style:none}"
+    "li{border-top:1px solid #000}li a{display:block;padding:12px 4px;color:#000;text-decoration:none;"
+    "word-wrap:break-word;overflow-wrap:break-word}"
+    "li b{font-size:21px}small{font-size:17px}"
+    ".pages{margin:14px 0;font-size:21px}.pages a{display:inline-block;padding:10px 14px;"
+    "border:2px solid #000;color:#000;text-decoration:none;margin-right:8px}"
+)
+
+
+LAST = "\U0010ffff"     # sorts after any name
+
+
+def _fold(text):
+    """Lowercase without accents, so "bronte" finds "Brontë"."""
+    text = unicodedata.normalize("NFKD", str(text or "")).casefold()
+    return "".join(c for c in text if not unicodedata.combining(c))
+
+
+def _surname(name):
+    """What to sort an author by: "Huxley, Aldous" and "Aldous Huxley" both
+    sort under Huxley."""
+    name = name.strip()
+    if "," in name:
+        last, first = name.split(",", 1)
+        return _fold(f"{last.strip()} {first.strip()}")
+    words = name.split()
+    return _fold(" ".join(words[-1:] + words[:-1])) if words else LAST
+
+
+def _title_key(title):
+    """Sort titles the way a bookshop shelves them: "The Island" under I,
+    and "[Dixon] After Man" under D, not before A."""
+    t = re.sub(r"^[^\w]+", "", _fold(title))
+    return re.sub(r"^(the|a|an)\s+", "", t) or t
+
+
+def _choice(value, options, default):
+    return value if value in options else default
+
+
+def _browser_rows(rows, q, sort, fmt):
+    """Filter and sort the books for the browser page."""
+    books = []
     for r in rows:
-        authors = ", ".join(json.loads(r["authors"] or "[]"))
-        fmt = "kepub" if r["kepub_path"] else r["fmt"]
-        link = f'/books/{token}/get/{r["uuid"]}/{quote(_filename(r, fmt))}'
-        items.append(f'<li><a href="{_esc(link)}">{_esc(r["title"])}</a>'
-                     f'<br><small>{_esc(authors)} · {r["fmt"].upper()}</small></li>')
+        authors = json.loads(r["authors"] or "[]")
+        if fmt != "all" and (r["fmt"] == "pdf") != (fmt == "pdf"):
+            continue          # "epub" includes KEPUB files: both open in the Kobo's reader
+        books.append((r, authors))
+    words = _fold(q).split()
+    if words:
+        def haystack(r, authors):
+            return _fold(" ".join([r["title"] or "", " ".join(authors), r["series"] or "",
+                                   os.path.basename(r["path"] or "")]))
+        books = [b for b in books if all(w in haystack(*b) for w in words)]
+    title = lambda b: _title_key(b[0]["title"])
+    if sort == "author":
+        books.sort(key=lambda b: (_surname(b[1][0]) if b[1] else LAST, title(b)))
+    elif sort == "newest":
+        # The file's date in the folder: when it was put there (or last replaced).
+        books.sort(key=lambda b: (-(b[0]["mtime"] or 0), title(b)))
+    else:
+        books.sort(key=title)
+    return books
+
+
+@app.get("/books/{token}", response_class=HTMLResponse)
+def browser_page(token: str, q: str = "", sort: str = "title", fmt: str = "all", page: str = "1"):
+    """A plain page for the Kobo's browser (Settings > Beta features), for
+    getting a book without the sync: tap a title to download it. Search,
+    sorting and paging are links and a plain form, no JavaScript: the Kobo's
+    browser is old, and every redraw is slow on e-ink."""
+    cfg = authed(token)
+    q = q.strip()[:200]
+    sort = _choice(sort, BROWSER_SORTS, "title")
+    fmt = _choice(fmt, BROWSER_FORMATS, "all")
+    with library.opened(cfg) as con:
+        rows = con.execute("SELECT * FROM books WHERE path IS NOT NULL AND error IS NULL").fetchall()
+    books = _browser_rows(rows, q, sort, fmt)
+    pages = max(1, -(-len(books) // BROWSER_PAGE_SIZE))
+    try:
+        page_no = min(max(1, int(page)), pages)
+    except ValueError:
+        page_no = 1
+    shown = books[(page_no - 1) * BROWSER_PAGE_SIZE:page_no * BROWSER_PAGE_SIZE]
+
+    base = f"/books/{quote(token)}"
+
+    def url(**change):
+        params = {"q": q, "sort": sort, "fmt": fmt, "page": 1, **change}
+        params = {k: v for k, v in params.items()
+                  if v and not (k, v) in (("sort", "title"), ("fmt", "all"), ("page", 1))}
+        return base + ("?" + urlencode(params) if params else "")
+
+    def bar(label, options, current, key):
+        parts = [f"<b>{_esc(name)}</b>" if value == current
+                 else f'<a href="{_esc(url(**{key: value}))}">{_esc(name)}</a>'
+                 for value, name in options.items()]
+        return f'<div class="bar">{label}: {"".join(parts)}</div>'
+
+    items = []
+    for r, authors in shown:
+        kind = "kepub" if r["kepub_path"] else r["fmt"]
+        link = f'{base}/get/{r["uuid"]}/{quote(_filename(r, kind))}'
+        details = [", ".join(authors)] if authors else []
+        if r["series"]:
+            n = r["series_index"]
+            details.append(f'{r["series"]} {n:g}' if n is not None else r["series"])
+        details.append(r["fmt"].upper())
+        if r["mtime"]:
+            details.append(time.strftime("%-d %b %Y", time.localtime(r["mtime"])))
+        if r["status"] == "Finished":
+            details.append("finished")
+        elif r["progress"]:
+            details.append(f'{round(r["progress"] * 100)}% read')
+        items.append(f'<li><a href="{_esc(link)}"><b>{_esc(r["title"])}</b>'
+                     f'<br><small>{_esc(" · ".join(details))}</small></a></li>')
+
+    if q:
+        count = f"{len(books)} of {len(rows)} books match “{_esc(q)}”"
+    elif fmt != "all":
+        count = f"{len(books)} of {len(rows)} books"
+    else:
+        count = f"{len(rows)} books"
+    nav = []
+    if page_no > 1:
+        nav.append(f'<a href="{_esc(url(page=page_no - 1))}">‹ Previous</a>')
+    if page_no < pages:
+        nav.append(f'<a href="{_esc(url(page=page_no + 1))}">Next ›</a>')
+    pager = (f'<div class="pages">{"".join(nav)} Page {page_no} of {pages}</div>'
+             if pages > 1 else "")
+    hidden = "".join(f'<input type="hidden" name="{k}" value="{_esc(v)}">'
+                     for k, v in (("sort", sort), ("fmt", fmt)) if v not in ("title", "all"))
+    clear = f' <a href="{_esc(url(q=""))}">Clear</a>' if q else ""
+    empty = "<p>No books match. Try fewer or shorter words.</p>" if not shown else ""
     return ("<!doctype html><html><head><meta charset='utf-8'><title>Books</title>"
             "<meta name='viewport' content='width=device-width'>"
-            "<style>body{font:20px serif;margin:16px}li{margin:0 0 18px}a{color:#000}</style>"
-            f"</head><body><h1>Books ({len(rows)})</h1><ol>{''.join(items)}</ol></body></html>")
+            f"<style>{BROWSER_CSS}</style></head><body><h1>Books</h1>"
+            f'<form method="get" action="{_esc(base)}">'
+            f'<input type="text" name="q" value="{_esc(q)}" placeholder="Title or author">'
+            f" <button type='submit'>Search</button>{clear}{hidden}</form>"
+            f"{bar('Sort', BROWSER_SORTS, sort, 'sort')}{bar('Show', BROWSER_FORMATS, fmt, 'fmt')}"
+            f"<p><small>{count}</small></p>{pager}<ol>{''.join(items)}</ol>{empty}{pager}"
+            "</body></html>")
 
 
 @app.get("/books/{token}/get/{uid}/{name}")

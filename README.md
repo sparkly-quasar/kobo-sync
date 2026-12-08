@@ -73,7 +73,11 @@ random secret that is part of the address. The web app never appears on it.
 - **PDF** can't go through the Kobo's sync. Open the address on the Kobo tab
   in the Kobo's web browser (More > Settings > Beta features) and tap the
   book to download it. That page lists every book, so it is also a way to get
-  books onto the Kobo without the one-time setup.
+  books onto the Kobo without the one-time setup. It has a search box (title,
+  author, series or file name; accents don't matter) and can sort by title,
+  author or newest first (the file's date in the folder), show only EPUBs or
+  only PDFs, and shows 25 books a page. It is plain HTML with no JavaScript,
+  so it works in the Kobo's browser. Bookmark it there.
 
 ## Install
 
