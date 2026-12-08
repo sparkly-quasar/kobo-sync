@@ -169,8 +169,11 @@ update right now, press **Check for updates now** in Settings (it follows the
 same rules), or run `./update.sh` in this folder. `config.json` and the
 library database are never touched by updates.
 
-The server needs read access to this private repo: `gh auth login`, or an SSH
-key or deploy key.
+Updates follow the branch the folder has checked out. Install from `main`,
+which only changes when a release is cut, and each release reaches the
+server within the hour. The repo is public, so the server needs no GitHub
+login to update. Don't edit files in the install folder: local edits stop
+updates (by design, so nothing of yours is overwritten).
 
 ## Safety
 
