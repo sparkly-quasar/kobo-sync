@@ -1,4 +1,5 @@
 """Watching the folder: adds, moves, deletes, changes, and KEPUB conversion."""
+import json
 import os
 import shutil
 import stat
@@ -151,3 +152,18 @@ def test_unique_path_keeps_double_extension(tmp_path):
     p = tmp_path / "x.kepub.epub"
     p.write_text("")
     assert library.unique_path(str(p)).endswith("x (2).kepub.epub")
+
+
+def test_renaming_a_pdf_renames_the_book(cfg, books_dir):
+    old = os.path.join(books_dir, "The_Way_of_Tarot(z-lib.org).pdf")
+    with open(old, "wb") as fh:
+        fh.write(b"%PDF-1.4 tarot")
+    library.scan(cfg)
+    (uid, before), = rows(cfg).items()
+    assert before["title"] == "The_Way_of_Tarot(z-lib.org)"
+    os.rename(old, os.path.join(books_dir, "Alejandro Jodorowsky - The Way of Tarot.pdf"))
+    assert library.scan(cfg)["moved"] == 1
+    after = rows(cfg)[uid]                       # same book: same UUID
+    assert after["title"] == "The Way of Tarot"
+    assert json.loads(after["authors"]) == ["Alejandro Jodorowsky"]
+    assert after["rev"] > before["rev"]          # the Kobo hears about the new name

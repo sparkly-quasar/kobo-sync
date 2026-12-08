@@ -202,7 +202,8 @@ def _scan(cfg):
     files = _walk(root)
     with opened(cfg) as con:
         known = {r["path"]: dict(r) for r in
-                 con.execute("SELECT uuid, path, size, mtime, sha1 FROM books WHERE path IS NOT NULL")}
+                 con.execute("SELECT uuid, path, size, mtime, sha1, title, authors FROM books "
+                                  "WHERE path IS NOT NULL")}
     new = [p for p in files if p not in known]
     changed = [p for p in files if p in known and (known[p]["size"], known[p]["mtime"]) != files[p]]
     gone = {p: known[p] for p in known if p not in files}
@@ -242,7 +243,13 @@ def _scan(cfg):
             if gone_by_sha.get(digest):           # moved or renamed in the folder
                 row = gone_by_sha[digest].pop()
                 del gone[row["path"]]
-                _update(con, row["uuid"], {"path": rel, "size": size, "mtime": mtime})
+                moved = {"path": rel, "size": size, "mtime": mtime}
+                # A name like "Author - Title.pdf" is where a PDF's title comes
+                # from, so renaming the file is how its title gets fixed.
+                names = {"title": info["title"], "authors": json.dumps(info["authors"])}
+                if names != {"title": row["title"], "authors": row["authors"]}:
+                    moved.update(names, rev=bump(con), modified=kobo_time())
+                _update(con, row["uuid"], moved)
                 summary["moved"] += 1
                 continue
             fields = _fields(cfg, rel, fmt_of(rel), size, mtime, digest, info)
