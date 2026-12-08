@@ -1,0 +1,668 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>KoboSync</title>
+<style>
+:root { --bg:#f6f5f2; --card:#fff; --ink:#1d1c1a; --dim:#6b6860; --line:#dedbd3;
+        --accent:#7a3e8f; --accent-ink:#fff; --warn:#a15c00; --bad:#b3261e; --good:#2c7a3f; }
+@media (prefers-color-scheme: dark) {
+  :root { --bg:#161614; --card:#21201d; --ink:#ecebe6; --dim:#a09d94; --line:#3a3833;
+          --accent:#c99ad9; --accent-ink:#241029; --warn:#e0a04a; --bad:#f2867e; --good:#7ccf8f; } }
+* { box-sizing: border-box; }
+body { margin:0; background:var(--bg); color:var(--ink);
+       font:16px/1.45 -apple-system, system-ui, sans-serif; }
+header { border-bottom:1px solid var(--line); background:var(--card); position:sticky; top:0; z-index:5; }
+.top { display:flex; align-items:center; gap:8px; max-width:980px; margin:0 auto; padding:8px 12px 0; }
+.top h1 { font-size:17px; margin:0; flex:1; }
+nav { display:flex; gap:4px; max-width:980px; margin:0 auto; padding:8px 12px; }
+nav button { flex:1 1 0; min-width:0; background:none; color:var(--dim); border:1px solid var(--line);
+             padding:8px 4px; border-radius:10px; font:inherit; font-size:14px; }
+nav button.on { background:var(--accent); color:var(--accent-ink); border-color:var(--accent); }
+nav button .badge { display:inline-block; min-width:18px; padding:0 5px; margin-left:4px; border-radius:99px;
+                    background:var(--warn); color:#fff; font-size:11px; font-weight:700; }
+.steplead { margin:0 0 12px; }
+.steplead h2 { font-size:19px; margin:0 0 2px; }
+main { max-width:980px; margin:0 auto; padding:16px; }
+section.card { background:var(--card); border:1px solid var(--line); border-radius:12px;
+               padding:14px 12px; margin-bottom:16px; }
+h2 { font-size:16px; margin:0 0 10px; }
+h3 { font-size:15px; margin:0; }
+p { margin:6px 0; overflow-wrap:anywhere; } .dim { color:var(--dim); font-size:14px; }
+button, .btn { font:inherit; padding:8px 14px; border-radius:8px; border:1px solid var(--line);
+               background:var(--card); color:var(--ink); cursor:pointer; }
+button.primary { background:var(--accent); color:var(--accent-ink); border-color:var(--accent); }
+button.small { padding:4px 10px; font-size:14px; }
+button:disabled { opacity:.5; cursor:default; }
+input[type=text], input[type=number], input[type=search], select { font:inherit; padding:8px 10px; border-radius:8px;
+  border:1px solid var(--line); background:var(--bg); color:var(--ink); width:100%; min-width:0; }
+.row { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+.row > .grow { flex:1 1 220px; min-width:0; }
+label.field { display:block; margin:12px 0 4px; font-weight:600; font-size:14px; }
+.pill { display:inline-block; padding:1px 8px; border-radius:99px; font-size:12px;
+        border:1px solid currentColor; white-space:nowrap; }
+.good { color:var(--good); } .warn { color:var(--warn); } .bad { color:var(--bad); }
+progress { width:100%; height:10px; }
+.notice { border-left:4px solid var(--warn); padding:8px 12px; background:var(--bg);
+          border-radius:4px; margin:10px 0; font-size:14px; }
+code, .mono { font-family:ui-monospace, Menlo, monospace; font-size:13px; overflow-wrap:anywhere; }
+.copybox { display:flex; gap:8px; align-items:center; background:var(--bg); border:1px solid var(--line);
+           border-radius:8px; padding:8px 10px; margin:6px 0; }
+.copybox code { flex:1; }
+#toasts { position:fixed; bottom:12px; left:12px; right:12px; display:flex; flex-direction:column;
+          gap:8px; align-items:center; z-index:20; pointer-events:none; }
+.toast { background:var(--ink); color:var(--bg); padding:10px 14px; border-radius:10px;
+         max-width:min(640px, 100%); overflow-wrap:anywhere; pointer-events:auto; }
+.toast.bad { background:var(--bad); color:#fff; }
+dialog { border:1px solid var(--line); border-radius:12px; background:var(--card); color:var(--ink);
+         width:min(560px, 94vw); padding:16px; }
+dialog::backdrop { background:rgba(0,0,0,.45); }
+.dirlist { max-height:50vh; overflow:auto; border:1px solid var(--line); border-radius:8px; margin:10px 0; }
+.dirlist button { display:block; width:100%; text-align:left; border:0; border-radius:0;
+                  border-bottom:1px solid var(--line); background:none; }
+.book { display:flex; gap:12px; padding:10px 0; border-top:1px solid var(--line); }
+.book:first-child { border-top:0; }
+.book .cover { width:52px; height:78px; flex:none; border-radius:4px; background:var(--bg);
+               border:1px solid var(--line); object-fit:cover; display:flex; align-items:center;
+               justify-content:center; font-size:11px; color:var(--dim); overflow:hidden; }
+.book .info { flex:1; min-width:0; }
+.book .title { font-weight:600; overflow-wrap:anywhere; }
+.book .meta { display:flex; gap:6px; flex-wrap:wrap; margin-top:4px; align-items:center; }
+.bar { height:4px; background:var(--line); border-radius:2px; margin-top:6px; max-width:240px; }
+.bar > div { height:100%; background:var(--accent); border-radius:2px; }
+.chips { display:flex; gap:6px; flex-wrap:wrap; margin:8px 0 0; }
+.chips button { padding:3px 10px; font-size:13px; border-radius:99px; }
+.chips button.on { background:var(--accent); color:var(--accent-ink); border-color:var(--accent); }
+.drop { border:2px dashed var(--line); border-radius:12px; padding:22px 12px; text-align:center; }
+.drop.over { border-color:var(--accent); background:var(--bg); }
+ol.steps { padding-left:22px; margin:6px 0; } ol.steps li { margin:6px 0; }
+table { border-collapse:collapse; width:100%; font-size:13px; }
+td { padding:4px 6px; border-top:1px solid var(--line); vertical-align:top; }
+.book .pick { flex:none; display:flex; align-items:flex-start; padding-top:2px; }
+.book .pick input { width:22px; height:22px; margin:0; }
+.book .quick { margin-top:6px; }
+.selbar { position:sticky; bottom:0; z-index:4; background:var(--card); border:1px solid var(--accent);
+          border-radius:12px; padding:10px 12px; margin:0 0 16px; box-shadow:0 4px 18px rgba(0,0,0,.15); }
+.hidden { display:none !important; }
+</style>
+</head>
+<body>
+<header>
+  <div class="top"><h1>KoboSync</h1>
+    <button class="small" id="settingsbtn">Settings</button></div>
+  <nav id="nav"></nav>
+</header>
+<main>
+  <div id="needsetup" class="notice hidden">Choose your book folder in Settings before anything else.</div>
+
+  <div id="tab-library" class="hidden">
+    <div class="steplead"><h2>Library</h2>
+      <p class="dim">Tick books and send them to the Kobo. They arrive the next time you tap Sync on it.</p>
+      <p class="dim" id="libsummary"></p></div>
+    <section class="card">
+      <div class="row">
+        <input type="search" id="search" class="grow" placeholder="Search titles, authors, series">
+        <button class="small" id="scannow">Scan folder now</button>
+      </div>
+      <div class="chips" id="filters"></div>
+      <p id="watchererror" class="bad hidden"></p>
+    </section>
+    <section class="card">
+      <div class="row" style="margin-bottom:4px">
+        <span class="grow dim" id="showncount"></span>
+        <button class="small" id="selectshown">Select all shown</button>
+      </div>
+      <div id="booklist"></div>
+    </section>
+    <div class="selbar hidden" id="selbar">
+      <div class="row">
+        <b class="grow" id="selcount"></b>
+        <button class="small" id="selclear">Clear</button>
+        <button class="small" id="seloff">Take off Kobo</button>
+        <button class="small primary" id="selon">Send to Kobo</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="tab-add" class="hidden">
+    <div class="steplead"><h2>Add books</h2>
+      <p class="dim">EPUB, KEPUB or PDF. They are saved into your book folder.</p></div>
+    <section class="card">
+      <div class="drop" id="drop">
+        <p>Drop books here, or</p>
+        <input type="file" id="file" multiple accept=".epub,.kepub,.pdf,application/epub+zip,application/pdf">
+      </div>
+      <label class="row" style="margin:12px 0 4px"><input type="checkbox" id="sendupload" checked>
+        <span>Send to the Kobo at its next sync</span></label>
+      <div id="uploadlist"></div>
+      <p class="dim">You can also copy books into the folder directly (Finder, Dropbox, anything). It is checked every
+        <span id="scansecs">30</span> seconds. PDFs can't go through the Kobo's sync; get them from the Kobo's browser instead (see the Kobo tab).</p>
+    </section>
+  </div>
+
+  <div id="tab-kobo" class="hidden">
+    <div class="steplead"><h2>Your Kobo</h2>
+      <p class="dim">The Kobo and this computer need to be on the same WiFi.</p></div>
+    <section class="card">
+      <h2>Status</h2>
+      <div id="kobostatus"></div>
+    </section>
+    <section class="card">
+      <h2>Set up the Kobo (once)</h2>
+      <p>The Kobo's Sync button can fetch from KoboSync instead of only the Kobo store. Purchases from Kobo keep
+        syncing as before<span id="storenote"></span>.</p>
+      <div id="usbbox"></div>
+      <details style="margin-top:10px"><summary>Or do it by hand</summary>
+        <ol class="steps">
+          <li>Plug the Kobo into a computer by USB and tap <b>Connect</b> on its screen.</li>
+          <li>Open the <code>.kobo/Kobo</code> folder on it (it is hidden: in Finder press
+            <code>Cmd+Shift+.</code>) and open <code>Kobo eReader.conf</code> in a text editor.</li>
+          <li>Find the <code>[OneStoreServices]</code> section and change the <code>api_endpoint=</code> line to:
+            <div class="copybox"><code id="endpointline"></code><button class="small" data-copy="#endpointline">Copy</button></div>
+            Keep a copy of the old line (normally <code>api_endpoint=https://storeapi.kobo.com</code>) to undo this.</li>
+          <li>Save, eject the Kobo, and unplug it.</li>
+        </ol>
+      </details>
+      <p style="margin-top:10px">Then on the Kobo, tap <b>Sync</b> (the circling arrows at the top of the Home screen).
+        The books you send from the Library tab arrive at each sync.</p>
+      <p class="dim" id="addrnote"></p>
+    </section>
+    <section class="card">
+      <h2>Without setting anything up</h2>
+      <p>Open this address in the Kobo's web browser (More &gt; Settings &gt; Beta features) and tap a book to download it. Works for PDFs too.</p>
+      <div class="copybox"><code id="browserurl"></code><button class="small" data-copy="#browserurl">Copy</button></div>
+    </section>
+    <section class="card">
+      <h2>What the Kobo asked for</h2>
+      <p class="dim">The most recent requests from the Kobo, newest first. Useful if a sync doesn't work.</p>
+      <div id="activity"></div>
+    </section>
+  </div>
+
+  <div id="tab-settings" class="hidden">
+    <div class="steplead"><h2>Settings</h2></div>
+    <section class="card">
+      <h2>Book folder</h2>
+      <p class="dim">Every EPUB, KEPUB and PDF in this folder and its subfolders is your library. Uploads are saved here.</p>
+      <div class="row">
+        <input type="text" id="library" class="grow" placeholder="Choose a folder">
+        <button class="small" id="pickLibrary">Browse…</button>
+      </div>
+      <label class="field" for="scan_seconds">Check the folder every (seconds)</label>
+      <input type="number" id="scan_seconds" min="5" style="max-width:140px">
+    </section>
+    <section class="card">
+      <h2>Kobo</h2>
+      <label class="row" style="margin-bottom:4px"><input type="checkbox" id="kepub">
+        <span>Send EPUBs as KEPUB</span></label>
+      <p class="dim" id="kepubnote"></p>
+      <label class="row" style="margin:12px 0 4px"><input type="checkbox" id="send_new">
+        <span>Send every new book in the folder to the Kobo</span></label>
+      <p class="dim">Off: books copied into the folder wait until you send them from the Library tab. Uploads have
+        their own "Send to the Kobo" tick either way.</p>
+      <label class="row" style="margin:12px 0 4px"><input type="checkbox" id="kobo_store">
+        <span>Keep the Kobo store working</span></label>
+      <p class="dim">Passes everything that isn't your library on to Kobo, so purchases, the store and your Kobo
+        account carry on as before. Turned off, the Kobo only sees the books here.</p>
+    </section>
+    <section class="card">
+      <h2>Addresses</h2>
+      <div class="row">
+        <div class="grow"><label class="field" for="host">Web app address</label>
+          <input type="text" id="host"></div>
+        <div class="grow"><label class="field" for="port">Web app port</label>
+          <input type="number" id="port"></div>
+      </div>
+      <p class="dim">Keep the address at 127.0.0.1 and put <code>tailscale serve</code> in front, or use one of this
+        computer's own addresses.</p>
+      <div class="row">
+        <div class="grow"><label class="field" for="kobo_host">Kobo address</label>
+          <input type="text" id="kobo_host"></div>
+        <div class="grow"><label class="field" for="kobo_port">Kobo port</label>
+          <input type="number" id="kobo_port"></div>
+      </div>
+      <p class="dim">0.0.0.0 lets the Kobo reach it over WiFi. Only the Kobo's endpoints are on this port, behind a secret
+        in the address. Changing any address or port needs a restart, and a changed Kobo port means setting up the Kobo again.</p>
+      <p class="dim" id="cfgfile"></p>
+    </section>
+    <button class="primary" id="savecfg">Save settings</button>
+    <section class="card" style="margin-top:16px">
+      <h2>Updates</h2>
+      <p class="dim">KoboSync checks GitHub for a new version every hour. It won't update during an upload or while
+        the Kobo is syncing, and rolls back if a new version fails to start.</p>
+      <div class="row"><button class="small" id="checkupdate">Check for updates now</button>
+        <span class="dim grow" id="versionnow"></span></div>
+      <p id="updatemsg" class="dim hidden"></p>
+    </section>
+  </div>
+</main>
+
+<dialog id="picker">
+  <h2>Choose a folder</h2>
+  <div class="row"><button class="small" id="pickup">Up</button>
+    <span class="grow dim" id="pickpath" style="word-break:break-all"></span></div>
+  <div class="dirlist" id="pickdirs"></div>
+  <div class="row" style="justify-content:flex-end">
+    <button id="pickcancel">Cancel</button>
+    <button class="primary" id="pickok">Choose this folder</button></div>
+</dialog>
+<dialog id="ask"><div id="askbody"></div></dialog>
+<div id="toasts"></div>
+
+<script>
+"use strict";
+const $ = s => document.querySelector(s);
+function h(tag, attrs, ...kids) {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs || {})) {
+    if (k === "class") el.className = v;
+    else if (k.startsWith("on")) el.addEventListener(k.slice(2), v);
+    else if (v === true) el.setAttribute(k, "");
+    else if (v !== false && v != null) el.setAttribute(k, v);
+  }
+  for (const kid of kids.flat(Infinity)) if (kid != null && kid !== false) el.append(kid);
+  return el;
+}
+function toast(msg, bad) {
+  const t = h("div", {class: "toast" + (bad ? " bad" : "")}, msg);
+  $("#toasts").append(t);
+  setTimeout(() => t.remove(), bad ? 9000 : 5000);
+}
+async function api(method, url, body) {
+  const r = await fetch(url, {method, headers: body ? {"Content-Type": "application/json"} : {},
+                              body: body ? JSON.stringify(body) : undefined});
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(data.detail || r.statusText);
+  return data;
+}
+const guard = fn => async (...a) => { try { return await fn(...a); } catch (e) { toast(e.message, true); } };
+const size = n => n > 1e9 ? (n / 1e9).toFixed(1) + " GB" : n > 1e6 ? (n / 1e6).toFixed(1) + " MB" : Math.max(1, Math.round(n / 1e3)) + " KB";
+const put = (sel, ...kids) => $(sel).replaceChildren(...kids.flat(Infinity).filter(k => k != null && k !== false));
+const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+function ago(t, now) {
+  if (!t) return "never";
+  const s = Math.max(0, Math.round((now || Date.now() / 1000) - t));
+  if (s < 60) return "just now";
+  if (s < 3600) return plural(Math.round(s / 60), "minute") + " ago";
+  if (s < 86400) return plural(Math.round(s / 3600), "hour") + " ago";
+  return new Date(t * 1000).toLocaleString();
+}
+function ask(title, text, okLabel) {
+  return new Promise(res => {
+    const done = v => { $("#ask").close(); res(v); };
+    $("#askbody").replaceChildren(h("h2", {}, title), h("p", {}, text),
+      h("div", {class: "row", style: "justify-content:flex-end;margin-top:12px"},
+        h("button", {onclick: () => done(false)}, "Cancel"),
+        h("button", {class: "primary", onclick: () => done(true)}, okLabel)));
+    $("#ask").showModal();
+  });
+}
+document.addEventListener("click", e => {
+  const sel = e.target.dataset && e.target.dataset.copy;
+  if (!sel) return;
+  const text = $(sel).textContent;
+  (navigator.clipboard ? navigator.clipboard.writeText(text) : Promise.reject())
+    .then(() => toast("Copied."), () => toast("Select the text and copy it by hand.", true));
+});
+
+// ---------------------------------------------------------------- tabs
+const TABS = [["library", "Library"], ["add", "Add"], ["kobo", "Kobo"]];
+const onShow = {};
+let current = "library", configured = false;
+function buildNav() {
+  $("#nav").replaceChildren(...TABS.map(([id, label]) =>
+    h("button", {class: id === current ? "on" : "", onclick: () => show(id)}, label)));
+}
+function show(tab) {
+  current = tab;
+  for (const id of [...TABS.map(t => t[0]), "settings"]) $("#tab-" + id).classList.toggle("hidden", id !== tab);
+  buildNav();
+  window.scrollTo(0, 0);
+  if (onShow[tab]) onShow[tab]();
+}
+$("#settingsbtn").onclick = () => show("settings");
+
+// ------------------------------------------------------------- library
+let books = [], filter = "all";
+const selected = new Set();
+const FILTERS = [["all", "All"], ["kobo", "On the Kobo"], ["waiting", "Next sync"], ["off", "Not on the Kobo"],
+                 ["reading", "Reading"], ["finished", "Finished"], ["problem", "Problems"]];
+const matches = {
+  all: () => true, kobo: b => b.kobo === "on", waiting: b => b.kobo === "sending" || b.kobo === "removing",
+  off: b => b.kobo === "off", reading: b => b.status === "Reading", finished: b => b.status === "Finished",
+  problem: b => b.error || b.kepub_error,
+};
+function renderFilters() {
+  $("#filters").replaceChildren(...FILTERS.map(([id, label]) => {
+    const n = books.filter(matches[id]).length;
+    return h("button", {class: id === filter ? "on" : "", onclick: () => { filter = id; renderFilters(); renderBooks(); }},
+      `${label} (${n})`);
+  }));
+}
+const KOBO_PILL = {
+  on: ["good", "on Kobo"], sending: ["warn", "goes at next sync"],
+  removing: ["warn", "leaves at next sync"], off: ["dim", "not on Kobo"],
+};
+function statusPills(b) {
+  const out = [h("span", {class: "pill dim"}, b.kepub ? "KEPUB" : b.fmt.toUpperCase())];
+  if (b.error) out.push(h("span", {class: "pill bad", title: b.error}, "can't read"));
+  else if (!b.syncable) out.push(h("span", {class: "pill dim"}, "browser only"));
+  else {
+    const [cls, label] = KOBO_PILL[b.kobo];
+    out.push(h("span", {class: "pill " + cls}, label));
+    if (b.kobo === "sending" && !b.ready) out.push(h("span", {class: "pill dim"}, "converting"));
+  }
+  if (b.status === "Finished") out.push(h("span", {class: "pill good"}, "finished"));
+  else if (b.status === "Reading") out.push(h("span", {class: "pill"}, `reading ${Math.round(b.progress || 0)}%`));
+  return out;
+}
+async function sendBooks(uuids, on) {
+  const d = await api("POST", "/api/kobo/books", {uuids, on});
+  toast(on ? `${plural(d.changed, "book")} will be on the Kobo after its next sync.`
+           : `${plural(d.changed, "book")} will leave the Kobo at its next sync.`);
+  lastBooks = "";
+  await loadBooks();
+}
+function bookRow(b) {
+  const by = [b.authors.join(", "), b.series ? `${b.series}${b.series_index != null ? " #" + b.series_index : ""}` : ""]
+    .filter(Boolean).join(" · ");
+  const chosen = b.on_kobo;
+  return h("div", {class: "book"},
+    h("label", {class: "pick"}, b.syncable ? h("input", {type: "checkbox", checked: selected.has(b.uuid),
+      "aria-label": "Select " + b.title,
+      onchange: e => { e.target.checked ? selected.add(b.uuid) : selected.delete(b.uuid); renderSelection(); }}) : null),
+    b.has_cover ? h("img", {class: "cover", loading: "lazy", alt: "", src: `/api/books/${b.uuid}/cover`})
+                : h("div", {class: "cover"}, b.fmt.toUpperCase()),
+    h("div", {class: "info"},
+      h("div", {class: "title"}, b.title),
+      by ? h("div", {class: "dim"}, by) : null,
+      h("div", {class: "meta"}, statusPills(b), h("span", {class: "dim"}, size(b.size))),
+      b.status === "Reading" ? h("div", {class: "bar"}, h("div", {style: `width:${Math.min(100, b.progress || 0)}%`})) : null,
+      b.error ? h("p", {class: "bad dim"}, b.error) : null,
+      b.kepub_error ? h("p", {class: "warn dim"}, "Sent as EPUB: " + b.kepub_error) : null,
+      b.syncable ? h("div", {class: "quick"}, h("button", {class: "small" + (chosen ? "" : " primary"),
+        onclick: guard(() => sendBooks([b.uuid], !chosen))}, chosen ? "Take off Kobo" : "Send to Kobo")) : null,
+      h("details", {}, h("summary", {class: "dim"}, "More"),
+        h("p", {class: "dim mono"}, b.path),
+        b.description ? h("p", {class: "dim", style: "white-space:pre-line"}, b.description) : null,
+        h("button", {class: "small", onclick: guard(async () => {
+          if (!await ask("Remove from the library?", `"${b.title}" is moved out of your book folder into the set-aside folder (~/.kobosync/set-aside), not deleted. If it is on the Kobo, it leaves at the next sync.`, "Remove")) return;
+          await api("POST", `/api/books/${b.uuid}/remove`);
+          selected.delete(b.uuid);
+          toast("Moved to the set-aside folder.");
+          await loadBooks();
+        })}, "Remove from library…"))));
+}
+let shownNow = [];
+function renderSelection() {
+  for (const id of [...selected]) if (!books.some(b => b.uuid === id)) selected.delete(id);
+  const picked = books.filter(b => selected.has(b.uuid));
+  $("#selbar").classList.toggle("hidden", !picked.length);
+  $("#selcount").textContent = `${picked.length} selected`;
+  $("#selon").disabled = !picked.some(b => !b.on_kobo);
+  $("#seloff").disabled = !picked.some(b => b.on_kobo);
+  const pickable = shownNow.filter(b => b.syncable);
+  const all = pickable.length && pickable.every(b => selected.has(b.uuid));
+  $("#selectshown").textContent = all ? "Unselect all shown" : "Select all shown";
+  $("#selectshown").disabled = !pickable.length;
+}
+function renderBooks() {
+  const q = $("#search").value.trim().toLowerCase();
+  shownNow = books.filter(matches[filter]).filter(b => !q ||
+    [b.title, b.series, ...b.authors].join(" ").toLowerCase().includes(q));
+  $("#showncount").textContent = shownNow.length === books.length ? "" : `Showing ${shownNow.length} of ${books.length}`;
+  put("#booklist", (shownNow.length ? shownNow.slice(0, 500).map(bookRow)
+    : [h("p", {class: "dim"}, books.length ? "No books match." : "No books yet. Add some, or copy them into the folder.")]),
+    shownNow.length > 500 ? h("p", {class: "dim"}, `and ${shownNow.length - 500} more; search to narrow it down`) : null);
+  renderSelection();
+}
+$("#selectshown").onclick = () => {
+  const pickable = shownNow.filter(b => b.syncable);
+  const all = pickable.every(b => selected.has(b.uuid));
+  for (const b of pickable) all ? selected.delete(b.uuid) : selected.add(b.uuid);
+  renderBooks();
+};
+$("#selclear").onclick = () => { selected.clear(); renderBooks(); };
+$("#selon").onclick = guard(async () => {
+  await sendBooks(books.filter(b => selected.has(b.uuid) && !b.on_kobo).map(b => b.uuid), true);
+  selected.clear(); renderBooks();
+});
+$("#seloff").onclick = guard(async () => {
+  await sendBooks(books.filter(b => selected.has(b.uuid) && b.on_kobo).map(b => b.uuid), false);
+  selected.clear(); renderBooks();
+});
+let lastBooks = "";
+async function loadBooks() {
+  if (!configured) return;
+  const d = await api("GET", "/api/books");
+  const sig = JSON.stringify(d.books);
+  const w = d.watcher;
+  const onKobo = d.books.filter(b => b.kobo === "on").length;
+  const waiting = d.books.filter(b => b.kobo === "sending" || b.kobo === "removing").length;
+  $("#libsummary").textContent = `${plural(d.books.length, "book")} in ${d.folder}, ${onKobo} on the Kobo` +
+    (waiting ? `, ${waiting} changing at the next sync. ` : ". ") +
+    (w.scanning ? "Checking the folder now…" : `Checked ${ago(w.last_scan)}.`);
+  $("#watchererror").classList.toggle("hidden", !w.error);
+  $("#watchererror").textContent = w.error || "";
+  if (sig === lastBooks) return;     // don't redraw under the reader's thumb
+  lastBooks = sig;
+  books = d.books;
+  renderFilters();
+  renderBooks();
+}
+onShow.library = guard(loadBooks);
+$("#search").oninput = renderBooks;
+$("#scannow").onclick = guard(async () => {
+  $("#scannow").disabled = true;
+  try {
+    const d = await api("POST", "/api/scan");
+    const s = d.summary || {};
+    const parts = Object.entries(s).filter(([, n]) => n).map(([k, n]) => `${n} ${k}`);
+    toast(parts.length ? "Found: " + parts.join(", ") + "." : "Nothing new in the folder.");
+    await loadBooks();
+  } finally { $("#scannow").disabled = false; }
+});
+
+// ----------------------------------------------------------------- add
+function upload(file) {
+  const bar = h("progress", {max: 100, value: 0});
+  const line = h("div", {style: "margin:10px 0"}, h("div", {class: "row"},
+    h("span", {class: "grow"}, file.name), h("span", {class: "dim"}, size(file.size))), bar);
+  $("#uploadlist").prepend(line);
+  return new Promise(res => {
+    const xhr = new XMLHttpRequest();
+    xhr.open("PUT", "/api/upload/" + encodeURIComponent(file.name) + ($("#sendupload").checked ? "?kobo=1" : ""));
+    xhr.upload.onprogress = e => { if (e.lengthComputable) bar.value = 100 * e.loaded / e.total; };
+    xhr.onload = () => {
+      let d = {};
+      try { d = JSON.parse(xhr.responseText); } catch {}
+      bar.remove();
+      if (xhr.status === 200) line.append(h("span", {class: "pill good"},
+        (d.already ? "already in the library as " + d.name : "added" + (d.name !== file.name ? " as " + d.name : "")) +
+        (d.kobo ? ", goes to the Kobo at its next sync" : "")));
+      else line.append(h("span", {class: "bad"}, d.detail || xhr.statusText));
+      res(xhr.status === 200);
+    };
+    xhr.onerror = () => { bar.remove(); line.append(h("span", {class: "bad"}, "Upload failed.")); res(false); };
+    xhr.send(file);
+  });
+}
+async function uploadAll(files) {
+  if (!configured) return toast("Choose your book folder in Settings first.", true);
+  let ok = 0;
+  for (const f of files) ok += await upload(f) ? 1 : 0;
+  const send = $("#sendupload").checked;
+  if (ok) toast((ok === 1 ? "Added." : `${ok} books added.`) +
+                (send ? " They go to the Kobo at its next sync." : " Send them from the Library tab when you want them on the Kobo."));
+  lastBooks = "";
+}
+$("#file").onchange = async e => { await uploadAll([...e.target.files]); e.target.value = ""; };
+const drop = $("#drop");
+drop.ondragover = e => { e.preventDefault(); drop.classList.add("over"); };
+drop.ondragleave = () => drop.classList.remove("over");
+drop.ondrop = e => { e.preventDefault(); drop.classList.remove("over"); uploadAll([...e.dataTransfer.files]); };
+
+// ---------------------------------------------------------------- kobo
+async function loadKobo() {
+  const d = await api("GET", "/api/kobo");
+  const dev = d.device;
+  put("#kobostatus",
+    dev.last_sync ? h("p", {}, h("b", {}, "Last sync: "), ago(dev.last_sync, d.now),
+                      dev.last_sent ? ` (${plural(dev.last_sent, "book")} sent)` : "")
+                  : h("p", {}, "The Kobo hasn't synced with KoboSync yet. Set it up below, then tap Sync on it."),
+    dev.last_download ? h("p", {class: "dim"}, "Last download: " + ago(dev.last_download, d.now)) : null,
+    dev.agent ? h("p", {class: "dim mono"}, dev.agent) : null);
+  $("#endpointline").textContent = "api_endpoint=" + d.endpoint;
+  $("#browserurl").textContent = d.browser;
+  $("#storenote").textContent = d.store ? "" : " (not right now: “Keep the Kobo store working” is off in Settings)";
+  $("#addrnote").textContent = d.addresses.length > 1
+    ? `This computer has more than one address (${d.addresses.join(", ")}). If the Kobo can't connect, try another one in place of ${d.addresses[0]}.`
+    : d.addresses.length ? `Uses this computer's address on your network, ${d.addresses[0]}. If that changes, set the Kobo up again. A fixed (reserved) address in your router avoids that.`
+    : "Could not work out this computer's address on your network. Replace THIS-COMPUTERS-IP with it.";
+  const usb = d.usb;
+  const ours = usb.endpoint && usb.endpoint === d.endpoint;
+  put("#usbbox", usb.mount
+    ? h("div", {class: "notice"},
+        h("p", {}, h("b", {}, "A Kobo is plugged in "), `(${usb.mount}). `,
+          ours ? "It is already set up for KoboSync." : `It is pointed at ${usb.endpoint || "nothing"}.`),
+        h("div", {class: "row"},
+          !ours ? h("button", {class: "primary", onclick: guard(async () => {
+            await api("POST", "/api/kobo/usb", {use: true});
+            toast("Done. Eject the Kobo, unplug it, and tap Sync on it.");
+            loadKobo();
+          })}, "Set up this Kobo") : null,
+          usb.endpoint && usb.endpoint !== "https://storeapi.kobo.com" ? h("button", {onclick: guard(async () => {
+            if (!await ask("Undo the setup?", "The Kobo goes back to syncing with the Kobo store only.", "Undo")) return;
+            await api("POST", "/api/kobo/usb", {use: false});
+            toast("Undone. Eject the Kobo and unplug it.");
+            loadKobo();
+          })}, "Undo the setup") : null))
+    : h("p", {class: "dim"}, "If the Kobo is plugged into this computer by USB, KoboSync can set it up for you; it shows up here once connected."));
+  put("#activity", d.activity.length
+    ? h("table", {}, ...d.activity.map(a => h("tr", {},
+        h("td", {class: "dim", style: "white-space:nowrap"}, new Date(a.t * 1000).toLocaleTimeString()),
+        h("td", {class: "mono"}, `${a.method} ${a.path}`),
+        h("td", {class: a.status >= 400 ? "bad" : "dim"}, String(a.status)))))
+    : h("p", {class: "dim"}, "Nothing yet."));
+}
+onShow.kobo = guard(loadKobo);
+
+// ------------------------------------------------------------ settings
+let cfg = {};
+let pickAt = "", pickDone = null;
+async function pickFolder(start) {
+  const go = guard(async path => {
+    const d = await api("GET", "/api/browse?path=" + encodeURIComponent(path || ""));
+    pickAt = d.path;
+    $("#pickpath").textContent = d.path;
+    $("#pickup").disabled = !d.parent;
+    $("#pickup").onclick = () => go(d.parent);
+    $("#pickdirs").replaceChildren(
+      ...d.roots.filter(r => r !== d.path && !d.parent).map(r => h("button", {onclick: () => go(r)}, r)),
+      ...d.dirs.map(n => h("button", {onclick: () => go(d.path + "/" + n)}, n)));
+    if (!d.dirs.length) $("#pickdirs").append(h("p", {class: "dim", style: "padding:8px"}, "No folders in here."));
+  });
+  await go(start);
+  $("#picker").showModal();
+  return new Promise(res => { pickDone = res; });
+}
+$("#pickok").onclick = () => { $("#picker").close(); pickDone(pickAt); };
+$("#pickcancel").onclick = () => { $("#picker").close(); pickDone(null); };
+$("#pickLibrary").onclick = async () => {
+  const p = await pickFolder($("#library").value);
+  if (p) $("#library").value = p;
+};
+
+const FIELDS = ["library", "scan_seconds", "host", "port", "kobo_host", "kobo_port"];
+async function loadSettings() {
+  const d = await api("GET", "/api/config");
+  cfg = d.config;
+  configured = d.configured;
+  $("#needsetup").classList.toggle("hidden", d.configured);
+  $("#cfgfile").textContent = `Saved in ${d.file}.`;
+  $("#versionnow").textContent = `Running version ${d.version}`;
+  for (const k of FIELDS) $("#" + k).value = cfg[k] ?? "";
+  $("#kepub").checked = cfg.kepub;
+  $("#kobo_store").checked = cfg.kobo_store;
+  $("#send_new").checked = cfg.send_new;
+  $("#scansecs").textContent = cfg.scan_seconds;
+  $("#kepubnote").textContent = d.kepubify
+    ? `Using ${d.kepubify}. KEPUB opens in the Kobo's own reader: faster page turns, reading stats, and progress that syncs back here. Applies to books added from now on.`
+    : "kepubify was not found, so EPUBs are sent as they are. Install it with: brew install kepubify";
+  $("#kepubnote").className = d.kepubify ? "dim" : "warn";
+  return d.configured;
+}
+$("#savecfg").onclick = guard(async () => {
+  const body = {kepub: $("#kepub").checked, kobo_store: $("#kobo_store").checked,
+                send_new: $("#send_new").checked};
+  for (const k of FIELDS) body[k] = $("#" + k).value.trim();
+  for (const k of ["scan_seconds", "port", "kobo_port"]) body[k] = Number(body[k]);
+  const d = await api("POST", "/api/config", body);
+  toast(d.restart ? "Saved. Restart KoboSync for the new address or port to take effect." : "Settings saved.");
+  lastBooks = "";
+  await loadSettings();
+});
+onShow.settings = guard(loadSettings);
+
+// ------------------------------------------------------------- updates
+function updateMsg(text, cls = "dim") {
+  const p = $("#updatemsg");
+  p.className = cls;
+  p.textContent = text;
+}
+$("#checkupdate").onclick = async () => {
+  const btn = $("#checkupdate");
+  btn.disabled = true;
+  updateMsg("Checking GitHub…");
+  try {
+    let d = await api("POST", "/api/update");
+    const before = d.version;
+    // update.sh restarts KoboSync when it installs something, so the server can
+    // drop out for a few seconds: keep asking until it answers again.
+    for (let i = 0; i < 150 && d.running; i++) {
+      await sleep(2000);
+      try { d = await api("GET", "/api/update"); }
+      catch { d = {running: true, restarting: true}; updateMsg("Installing the update and restarting KoboSync…"); }
+      if (d.restarting) {
+        try {
+          const s = await api("GET", "/api/status");
+          if (s.version !== before) {
+            updateMsg(`Updated to version ${s.version}. Reloading…`, "good");
+            await sleep(1500);
+            location.reload();
+            return;
+          }
+        } catch { /* still restarting */ }
+      }
+    }
+    const lines = (d.log || "").split("\n").filter(Boolean);
+    const last = (lines.at(-1) || "").replace(/^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d /, "")
+                                    .replace(/; (not updating|will retry|will update later)$/, "");
+    if (d.running) updateMsg("Still working on it. Check update.log in the KoboSync folder.", "warn");
+    else if (d.version !== before) { updateMsg(`Updated to version ${d.version}. Reloading…`, "good"); await sleep(1500); location.reload(); }
+    else if (/^updated /.test(last)) updateMsg(`${last}. Restarting…`, "good");
+    else if (/up to date/.test(last)) updateMsg(`Already up to date (version ${d.version}).`, "good");
+    else updateMsg(last ? `Not updated: ${last}.` : (d.code ? "The update check failed. See update.log in the KoboSync folder." : "No new version found."),
+                   last || d.code ? "warn" : "dim");
+  } catch (e) {
+    updateMsg(e.message, "bad");
+  } finally {
+    btn.disabled = false;
+  }
+};
+
+// ---------------------------------------------------------------- start
+(async () => {
+  try { configured = await loadSettings(); } catch (e) { toast(e.message, true); }
+  show(configured ? "library" : "settings");
+  setInterval(() => {
+    if (document.hidden) return;
+    if (current === "library") loadBooks().catch(() => {});
+    if (current === "kobo") loadKobo().catch(() => {});
+  }, 8000);
+})();
+</script>
+</body>
+</html>

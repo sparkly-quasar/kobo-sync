@@ -1,0 +1,12 @@
+{
+  "host": "127.0.0.1",
+  "port": 8766,
+  "kobo_host": "0.0.0.0",
+  "kobo_port": 8767,
+  "kobo_token": "made-on-first-start",
+  "library": "/Users/you/Books",
+  "work_dir": "/Users/you/.kobosync",
+  "kepub": true,
+  "kobo_store": true,
+  "scan_seconds": 30
+}
