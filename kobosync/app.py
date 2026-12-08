@@ -178,9 +178,19 @@ def cover(uid: str):
 
 @app.post("/api/books/{uid}/kobo")
 def put_on_kobo(uid: str, data: dict = Body(...)):
-    if not library.set_on_kobo(cfg_or_400(), uid, bool(data.get("on"))):
+    cfg = cfg_or_400()
+    if not library.set_on_kobo(cfg, uid, bool(data.get("on"))):
         raise HTTPException(404, "No such book.")
-    return library.view(library.get(config.load(), uid))
+    return library.book(cfg, uid)
+
+
+@app.post("/api/kobo/books")
+def choose_for_kobo(data: dict = Body(...)):
+    """Send several books to the Kobo ({"uuids": [...], "on": true}) or take them off."""
+    uids = data.get("uuids") or []
+    if not isinstance(uids, list):
+        raise HTTPException(400, "uuids must be a list")
+    return {"changed": library.set_many(cfg_or_400(), [str(u) for u in uids], bool(data.get("on")))}
 
 
 @app.post("/api/books/{uid}/remove")
@@ -199,8 +209,9 @@ def scan_now():
 
 
 @app.put("/api/upload/{name}")
-async def upload(name: str, request: Request):
-    """Stream an uploaded book into the library folder, then scan."""
+async def upload(name: str, request: Request, kobo: bool = False):
+    """Stream an uploaded book into the library folder, then scan. With
+    ?kobo=1 it goes to the Kobo at the next sync."""
     cfg = cfg_or_400()
     try:
         name = library.safe_name(name)
@@ -219,7 +230,11 @@ async def upload(name: str, request: Request):
         same = library.find_copy(cfg, library.sha1(part))
         if same:
             os.remove(part)
-            raise HTTPException(409, f"Already in your library as {same}.")
+            if kobo:
+                library.set_on_kobo(cfg, same[0], True)
+            return {"name": os.path.basename(same[1]), "already": True, "kobo": kobo}
+        if kobo:
+            library.want(cfg, os.path.relpath(target, library.library_dir(cfg)))
         os.replace(part, target)
     except BaseException:
         if os.path.exists(part):
@@ -228,7 +243,7 @@ async def upload(name: str, request: Request):
     finally:
         uploads["running"] -= 1
     library.watcher.poke()
-    return {"name": os.path.basename(target)}
+    return {"name": os.path.basename(target), "already": False, "kobo": kobo}
 
 
 # ---------------------------------------------------------------------- kobo

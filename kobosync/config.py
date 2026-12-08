@@ -30,6 +30,9 @@ DEFAULTS = {
     # Pass everything that isn't your library through to the real Kobo store,
     # so purchases, the store and Kobo account features keep working.
     "kobo_store": True,
+    # Books go to the Kobo only when you choose them (or upload them with
+    # "send to the Kobo" ticked). True sends every new book in the folder.
+    "send_new": False,
     "scan_seconds": 30,
 }
 REQUIRED = ("library",)
@@ -93,7 +96,7 @@ def save(data):
         clean[key] = expand(clean[key]) if clean[key] else ""
     for key in ("port", "kobo_port", "scan_seconds"):
         clean[key] = int(clean[key])
-    for key in ("kepub", "kobo_store"):
+    for key in ("kepub", "kobo_store", "send_new"):
         clean[key] = bool(clean[key])
     clean["host"] = str(clean["host"]).strip()
     clean["kobo_host"] = str(clean["kobo_host"]).strip()

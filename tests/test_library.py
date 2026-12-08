@@ -40,6 +40,7 @@ def test_rename_keeps_uuid_and_does_not_count_as_a_change(cfg, books_dir):
 
 
 def test_deleted_then_back_gets_the_same_uuid(cfg, books_dir):
+    cfg["send_new"] = True
     path = make_epub(os.path.join(books_dir, "a.epub"))
     library.scan(cfg)
     (uid, _), = rows(cfg).items()
@@ -111,6 +112,7 @@ def fake_kepubify(tmp_path, monkeypatch, fail=False):
 
 
 def test_kepub_conversion_holds_the_book_back_until_done(cfg, books_dir, tmp_path, monkeypatch):
+    cfg["send_new"] = True
     fake_kepubify(tmp_path, monkeypatch)
     make_epub(os.path.join(books_dir, "a.epub"))
     make_epub(os.path.join(books_dir, "fixed.epub"), fixed=True, body="fl")

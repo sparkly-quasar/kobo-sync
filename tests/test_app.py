@@ -43,7 +43,8 @@ def test_upload_lands_in_the_folder_and_shows_up(cfg, tmp_path):
     assert r.status_code == 200 and r.json()["name"] == "My Book.epub"
     client.post("/api/scan")
     r = client.put("/api/upload/Again.epub", content=data)          # the very same file
-    assert r.status_code == 409 and "My Book.epub" in r.json()["detail"]
+    assert r.json() == {"name": "My Book.epub", "already": True, "kobo": False}
+    assert not os.path.exists(os.path.join(cfg["library"], "Again.epub"))
     other = open(make_epub(tmp_path / "other.epub", body="other"), "rb").read()
     assert client.put("/api/upload/My%20Book.epub", content=other).json()["name"] == "My Book (2).epub"
     assert client.put("/api/upload/notes.txt", content=b"x").status_code == 400

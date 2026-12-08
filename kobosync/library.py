@@ -38,15 +38,17 @@ CREATE TABLE IF NOT EXISTS books (
     error TEXT,                 -- the file could not be read as a book
     added TEXT, modified TEXT,
     rev INTEGER NOT NULL,       -- last change
-    first_rev INTEGER,          -- when the Kobo was first offered it (NULL: not yet)
+    first_rev INTEGER,          -- when it was last offered to the Kobo as new (NULL: never)
     ready INTEGER DEFAULT 1,    -- 0 while a KEPUB copy is being made
     kepub_path TEXT, kepub_size INTEGER, kepub_error TEXT,
-    on_kobo INTEGER DEFAULT 1,  -- 0: removed from the Kobo, here or on the device
+    on_kobo INTEGER DEFAULT 0,  -- 1: chosen for the Kobo; 0: not, or removed on the device
     removed INTEGER DEFAULT 0,  -- the file left the library folder
     state TEXT, state_rev INTEGER DEFAULT 0,   -- reading state reported by the Kobo
     status TEXT, progress REAL
 );
 CREATE INDEX IF NOT EXISTS books_rev ON books(rev);
+-- uploads marked "send to the Kobo", until the scan finds them
+CREATE TABLE IF NOT EXISTS wanted (path TEXT PRIMARY KEY);
 CREATE INDEX IF NOT EXISTS books_sha1 ON books(sha1);
 """
 
@@ -168,7 +170,31 @@ def _update(con, uuid, fields):
     con.execute(f"UPDATE books SET {cols} WHERE uuid=?", (*fields.values(), uuid))
 
 
+def _chosen(cfg, con, rel):
+    """Does a book just found in the folder go to the Kobo? Only when it was
+    uploaded with "send to the Kobo", or every new book is sent."""
+    wanted = con.execute("SELECT 1 FROM wanted WHERE path=?", (rel,)).fetchone()
+    con.execute("DELETE FROM wanted WHERE path=?", (rel,))
+    return bool(wanted or cfg.get("send_new"))
+
+
+def want(cfg, rel):
+    """Send the book that is about to appear at rel (an upload) to the Kobo."""
+    with opened(cfg) as con:
+        con.execute("INSERT OR IGNORE INTO wanted VALUES (?)", (rel,))
+
+
+_scanning = threading.Lock()
+
+
 def scan(cfg):
+    """Bring the database in line with the folder. Returns a summary.
+    One scan at a time: the watcher and the Scan button can overlap."""
+    with _scanning:
+        return _scan(cfg)
+
+
+def _scan(cfg):
     """Bring the database in line with the folder. Returns a summary."""
     root = library_dir(cfg)
     if not os.path.isdir(root):
@@ -227,18 +253,21 @@ def scan(cfg):
             if not back and info["uuid"]:
                 back = con.execute("SELECT uuid FROM books WHERE path IS NULL AND uuid=?",
                                    (info["uuid"],)).fetchone()
+            chosen = _chosen(cfg, con, rel)
             if back:
                 rev = bump(con)
-                _update(con, back["uuid"], {**fields, "rev": rev, "on_kobo": 1,
-                                            "first_rev": rev if fields["ready"] else None})
+                fields.update(rev=rev, on_kobo=int(chosen))
+                if chosen:
+                    fields["first_rev"] = rev if fields["ready"] else None
+                _update(con, back["uuid"], fields)
                 summary["added"] += 1
                 continue
             uid = info["uuid"]
             if not uid or con.execute("SELECT 1 FROM books WHERE uuid=?", (uid,)).fetchone():
                 uid = str(uuidlib.uuid4())     # no UUID in the book, or a second copy
             rev = bump(con)
-            fields.update(uuid=uid, rev=rev, added=kobo_time(),
-                          first_rev=rev if fields["ready"] else None)
+            fields.update(uuid=uid, rev=rev, added=kobo_time(), on_kobo=int(chosen),
+                          first_rev=rev if fields["ready"] and chosen else None)
             con.execute(f"INSERT INTO books ({', '.join(fields)}) VALUES "
                         f"({', '.join('?' * len(fields))})", tuple(fields.values()))
             summary["added"] += 1
@@ -251,7 +280,8 @@ def scan(cfg):
 
 def convert_pending(cfg, limit=None):
     """Make KEPUB copies of books waiting for one. A book reaches the Kobo only
-    after this, so it is offered once, in its final format."""
+    after this, so it is offered once, in its final format. Every EPUB is
+    converted, chosen or not, so choosing one later sends it at once."""
     with opened(cfg) as con:
         rows = [dict(r) for r in con.execute(
             "SELECT uuid, path, fmt, error, fixed_layout FROM books "
@@ -269,18 +299,33 @@ def convert_pending(cfg, limit=None):
                 log.warning("KEPUB conversion failed for %s: %s", row["path"], e)
                 fields.update(kepub_path=None, kepub_error=str(e))   # sent as EPUB instead
         with opened(cfg) as con:
-            still = con.execute("SELECT path, first_rev FROM books WHERE uuid=?", (row["uuid"],)).fetchone()
+            still = con.execute("SELECT path, first_rev, on_kobo FROM books WHERE uuid=?",
+                                (row["uuid"],)).fetchone()
             if not still or still["path"] != row["path"]:
                 continue            # moved or deleted meanwhile; the next scan deals with it
             rev = bump(con)
-            _update(con, row["uuid"], {**fields, "rev": rev,
-                                       "first_rev": still["first_rev"] or rev})
+            first = still["first_rev"] or (rev if still["on_kobo"] else None)
+            _update(con, row["uuid"], {**fields, "rev": rev, "first_rev": first})
         done += 1
     return done
 
 
 # -------------------------------------------------------------------- lookups
-def view(row):
+def kobo_state(r, synced):
+    """Where a book stands with the Kobo, given the last change it synced:
+    on (it has it), sending (next sync), removing (next sync), off."""
+    offered = r["first_rev"] is not None and r["first_rev"] <= synced
+    if r["on_kobo"]:
+        return "on" if offered and r["ready"] else "sending"
+    return "removing" if offered and r["rev"] > synced and not r["removed"] else "off"
+
+
+def synced_rev(con):
+    row = con.execute("SELECT value FROM meta WHERE key='synced_rev'").fetchone()
+    return int(row[0]) if row else 0
+
+
+def view(row, synced=0):
     """A book as the web app shows it."""
     r = dict(row)
     return {"uuid": r["uuid"], "title": r["title"], "authors": json.loads(r["authors"] or "[]"),
@@ -290,14 +335,22 @@ def view(row):
             "has_cover": bool(r["has_cover"]), "error": r["error"],
             "ready": bool(r["ready"]), "kepub": bool(r["kepub_path"]),
             "kepub_error": r["kepub_error"], "on_kobo": bool(r["on_kobo"]),
+            "kobo": kobo_state(r, synced) if r["fmt"] in SYNCABLE and not r["error"] else "off",
             "syncable": r["fmt"] in SYNCABLE and not r["error"],
             "status": r["status"], "progress": r["progress"]}
 
 
 def books(cfg):
     with opened(cfg) as con:
-        return [view(r) for r in con.execute(
+        synced = synced_rev(con)
+        return [view(r, synced) for r in con.execute(
             "SELECT * FROM books WHERE path IS NOT NULL ORDER BY added DESC, title")]
+
+
+def book(cfg, uid):
+    with opened(cfg) as con:
+        row = con.execute("SELECT * FROM books WHERE uuid=?", (uid,)).fetchone()
+        return view(row, synced_rev(con)) if row else None
 
 
 def get(cfg, uid):
@@ -307,11 +360,11 @@ def get(cfg, uid):
 
 
 def find_copy(cfg, digest):
-    """The path of a book in the library with exactly this content, or None."""
+    """(uuid, path) of a book in the library with exactly this content, or None."""
     with opened(cfg) as con:
-        row = con.execute("SELECT path FROM books WHERE sha1=? AND path IS NOT NULL",
+        row = con.execute("SELECT uuid, path FROM books WHERE sha1=? AND path IS NOT NULL",
                           (digest,)).fetchone()
-    return row["path"] if row else None
+    return (row["uuid"], row["path"]) if row else None
 
 
 def file_for(cfg, row, fmt):
@@ -327,25 +380,35 @@ def file_for(cfg, row, fmt):
 
 
 def set_on_kobo(cfg, uid, on, from_device=False):
-    """Put a book on the Kobo at its next sync, or take it off.
+    """Choose a book for the Kobo (it goes at the next sync), or take it off
+    (it leaves at the next sync). Returns False for an unknown book.
 
     When the Kobo itself removed it, nothing needs telling, so the change is
     not numbered; otherwise the next sync carries it."""
+    return set_many(cfg, [uid], on, from_device) == 1
+
+
+def set_many(cfg, uids, on, from_device=False):
+    """set_on_kobo for several books; returns how many there were."""
+    found = 0
     with opened(cfg) as con:
-        row = con.execute("SELECT on_kobo FROM books WHERE uuid=?", (uid,)).fetchone()
-        if not row:
-            return False
-        if bool(row["on_kobo"]) == bool(on):
-            return True
-        if from_device:
-            con.execute("UPDATE books SET on_kobo=? WHERE uuid=?", (int(on), uid))
-        else:
+        for uid in uids:
+            row = con.execute("SELECT on_kobo, ready, path FROM books WHERE uuid=?",
+                              (uid,)).fetchone()
+            if not row or not row["path"]:
+                continue
+            found += 1
+            if bool(row["on_kobo"]) == bool(on):
+                continue
+            if from_device:
+                con.execute("UPDATE books SET on_kobo=? WHERE uuid=?", (int(on), uid))
+                continue
             rev = bump(con)
             fields = {"on_kobo": int(on), "rev": rev}
-            if on:
-                fields["first_rev"] = rev     # offered afresh, as a new book
+            if on:      # offered afresh, as a new book (once any KEPUB copy is made)
+                fields["first_rev"] = rev if row["ready"] else None
             _update(con, uid, fields)
-    return True
+    return found
 
 
 def set_aside(cfg, uid):

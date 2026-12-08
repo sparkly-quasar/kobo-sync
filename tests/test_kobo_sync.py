@@ -5,7 +5,7 @@ import os
 import pytest
 from fastapi.testclient import TestClient
 
-from kobosync import kobo_api, library
+from kobosync import config, kobo_api, library
 from tests.conftest import make_epub
 
 UID = "1b4e28ba-2fa1-11d2-883f-0016d3cca427"
@@ -46,6 +46,10 @@ def kinds(items):
 
 @pytest.fixture
 def kobo(cfg):
+    """These tests are about the protocol, so every new book is sent;
+    choosing books is tested in test_choosing.py."""
+    cfg["send_new"] = True
+    config.save(cfg)
     return Kobo()
 
 

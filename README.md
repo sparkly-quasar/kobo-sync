@@ -1,19 +1,40 @@
 # KoboSync
 
 A small server for a Mac (or any always-on computer) that watches a folder of
-ebooks and gets them onto a Kobo over WiFi. You add books from a phone or
-laptop browser over Tailscale, or by dropping files into the folder. The Kobo
-picks them up when you tap **Sync** on it, the same way it gets books you buy
-from Kobo.
+ebooks and gets the ones you choose onto a Kobo over WiFi. You pick books and
+upload new ones from a phone or laptop browser over Tailscale, or drop files
+into the folder. The Kobo picks up your choices when you tap **Sync** on it,
+the same way it gets books you buy from Kobo.
 
 The page has three tabs, **Library**, **Add** and **Kobo**, plus **Settings**.
 
-- **Library** lists every book in the folder with its cover, whether it is on
-  the Kobo, and how far you have read (reported back by the Kobo). Take a book
-  off the Kobo or put it back, or remove it from the library.
-- **Add** uploads EPUB, KEPUB and PDF files into the folder.
+- **Library** lists every book in the folder with its cover, where it stands
+  with the Kobo, and how far you have read (reported back by the Kobo). Tick
+  books (or **Select all shown** after a search or filter) and press **Send to
+  Kobo** or **Take off Kobo**; each book also has its own button.
+- **Add** uploads EPUB, KEPUB and PDF files into the folder. With **Send to the
+  Kobo at its next sync** ticked (the default), they go straight to the Kobo.
 - **Kobo** sets the Kobo up, shows when it last synced, and lists its recent
   requests, for when something doesn't work.
+
+## Choosing what goes to the Kobo
+
+Only books you choose go to the Kobo. A book is in one of four states, shown
+on the Library tab and as filters:
+
+- **not on Kobo**: in the folder, not chosen.
+- **goes at next sync**: chosen; it arrives the next time you tap Sync on
+  the Kobo.
+- **on Kobo**: the Kobo has it.
+- **leaves at next sync**: taken off; the Kobo removes it at the next sync.
+  Your reading position is kept, so sending it again later picks up where you
+  were.
+
+Books copied into the folder (Finder, Dropbox, anything) wait as **not on
+Kobo** until you send them. If you would rather have every new book go
+automatically, turn on **Send every new book in the folder to the Kobo** in
+Settings. Removing a book on the Kobo itself (long-press > Remove) also
+marks it **not on Kobo**.
 
 ## How the Kobo sync works
 
@@ -22,8 +43,8 @@ on the device (`api_endpoint` in `.kobo/Kobo/Kobo eReader.conf`). KoboSync
 asks you to point that line at this computer, once. After that, every time
 the Kobo syncs it asks KoboSync for its library:
 
-- KoboSync answers with the books in your folder that are new or changed
-  since the last sync, and with the ones you removed.
+- KoboSync answers with the books you chose that are new or changed since
+  the last sync, and with the ones you took off.
 - Everything else the Kobo asks for (the store, your purchases, your Kobo
   account) is passed on to Kobo, so those keep working. This can be turned off
   in Settings, and then the Kobo only sees the books here.
@@ -162,7 +183,7 @@ key or deploy key.
   the same file back later.
 - **The same file uploaded twice** is refused, with the name it already has.
 - **Removed on the Kobo** (long-press > Remove) means KoboSync stops sending
-  it. **Put on Kobo** on the Library tab sends it again.
+  it. **Send to Kobo** on the Library tab sends it again.
 
 ## Development
 

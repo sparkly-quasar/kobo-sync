@@ -42,7 +42,8 @@ class FakeStore:
 
 @pytest.fixture
 def fake(cfg, monkeypatch):
-    config.save({**config.load(), "kobo_store": True})
+    cfg.update(kobo_store=True, send_new=True)
+    config.save(cfg)
     f = FakeStore()
     monkeypatch.setattr(store, "request", f)
     return f

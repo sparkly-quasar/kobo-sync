@@ -302,6 +302,8 @@ def sync(token: str, request: Request):
                 "AND on_kobo=1 AND first_rev IS NOT NULL ORDER BY state_rev", (since, upto)):
             if row["uuid"] not in sent:
                 results.append({"ChangedReadingState": {"ReadingState": reading_state(row)}})
+        # what the Kobo now has, so the web app can say "on Kobo" or "next sync"
+        con.execute("INSERT OR REPLACE INTO meta VALUES ('synced_rev', ?)", (str(upto),))
 
     headers = {}
     if more:
